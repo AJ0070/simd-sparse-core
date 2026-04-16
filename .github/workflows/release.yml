@@ -29,6 +29,17 @@ jobs:
       - name: Benchmark smoke run
         run: ./build/simd_sparse_core_benchmark tests/data/smoke.mtx 100
 
+      - name: Install RISC-V cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-riscv64-unknown-elf
+
+      - name: RVV compile smoke check
+        run: |
+          riscv64-unknown-elf-gcc -std=c11 -O3 -march=rv64gcv -mabi=lp64d -Iinclude -c src/spmv_simd.c -o /tmp/spmv_simd_rvv.o
+          riscv64-unknown-elf-gcc -std=c11 -O3 -march=rv64gcv -mabi=lp64d -Iinclude -c src/spmm_simd.c -o /tmp/spmm_simd_rvv.o
+          ls -l /tmp/spmv_simd_rvv.o /tmp/spmm_simd_rvv.o
+
       - name: Create source archives
         run: |
           TAG_NAME="${GITHUB_REF_NAME}"
