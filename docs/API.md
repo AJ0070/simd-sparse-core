@@ -1,5 +1,20 @@
 # API Reference
 
+## Package Consumption
+
+After installing `simd-sparse-core`, a consumer project can use:
+
+```cmake
+find_package(simd_sparse_core CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE simd_sparse_core::simd_sparse_core)
+```
+
+Installed package files are placed under:
+
+- `lib/cmake/simd_sparse_core/simd_sparse_coreConfig.cmake`
+- `lib/cmake/simd_sparse_core/simd_sparse_coreConfigVersion.cmake`
+- `lib/cmake/simd_sparse_core/simd_sparse_core_targets.cmake`
+
 ## Data Structures
 
 ### `csr_matrix_t`

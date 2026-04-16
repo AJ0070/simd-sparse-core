@@ -1,0 +1,5 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/simd_sparse_core_targets.cmake")
+
+check_required_components(simd_sparse_core)

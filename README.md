@@ -28,6 +28,31 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
+## Install
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+cmake --install build --prefix "$HOME/.local"
+```
+
+## Consume via `find_package`
+
+After install, consumers can discover the package with:
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/.local"
+```
+
+Then in consumer `CMakeLists.txt`:
+
+```cmake
+find_package(simd_sparse_core CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE simd_sparse_core::simd_sparse_core)
+```
+
+A complete consumer example is available in [examples/find_package_app](examples/find_package_app).
+
 ## Run Benchmark
 
 ```bash

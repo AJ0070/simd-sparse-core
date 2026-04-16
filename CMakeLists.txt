@@ -7,6 +7,7 @@ project(simd_sparse_core
 )
 
 include(CheckCCompilerFlag)
+include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
 include(CTest)
 
@@ -88,7 +89,8 @@ if(UNIX)
 endif()
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    PATTERN ".gitkeep" EXCLUDE)
 
 install(TARGETS simd_sparse_core
         EXPORT simd_sparse_core_targets
@@ -100,6 +102,24 @@ install(EXPORT simd_sparse_core_targets
         FILE simd_sparse_core_targets.cmake
         NAMESPACE simd_sparse_core::
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/simd_sparse_core")
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/simd_sparse_coreConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/simd_sparse_coreConfig.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/simd_sparse_core"
+)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/simd_sparse_coreConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/simd_sparse_coreConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/simd_sparse_coreConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/simd_sparse_core"
+)
 
 if(BUILD_TESTING)
     add_executable(simd_sparse_core_tests
