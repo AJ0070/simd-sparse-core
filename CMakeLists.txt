@@ -21,6 +21,7 @@ endif()
 
 option(SIMD_SPARSE_CORE_ENABLE_WARNINGS "Enable strict warnings" ON)
 option(SIMD_SPARSE_CORE_ENABLE_NATIVE_ARCH "Enable -march=native when supported" ON)
+option(SIMD_SPARSE_CORE_BUILD_BENCHMARKS "Build benchmark executable" ON)
 
 # Discover all current library source files (future commits will populate src/)
 file(GLOB SIMD_SPARSE_CORE_SOURCES CONFIGURE_DEPENDS
@@ -104,4 +105,11 @@ if(BUILD_TESTING)
     )
     target_link_libraries(simd_sparse_core_tests PRIVATE simd_sparse_core::simd_sparse_core)
     add_test(NAME simd_sparse_core_tests COMMAND simd_sparse_core_tests)
+endif()
+
+if(SIMD_SPARSE_CORE_BUILD_BENCHMARKS)
+    add_executable(simd_sparse_core_benchmark
+        benchmarks/benchmark.c
+    )
+    target_link_libraries(simd_sparse_core_benchmark PRIVATE simd_sparse_core::simd_sparse_core)
 endif()
