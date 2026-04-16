@@ -1,14 +1,23 @@
-#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "spmm.h"
 #include "spmv.h"
 
+static int g_test_failed = 0;
+
+#define CHECK_TRUE(cond, msg)                          \
+    do {                                               \
+        if (!(cond)) {                                 \
+            fprintf(stderr, "CHECK FAILED: %s\n", msg); \
+            g_test_failed = 1;                         \
+        }                                              \
+    } while (0)
+
 static void build_reference_csr(csr_matrix_t *csr)
 {
     int status = csr_matrix_init(csr, 3U, 4U, 6U);
-    assert(status == 0);
+    CHECK_TRUE(status == 0, "csr_matrix_init failed");
 
     csr->row_ptr[0] = 0U;
     csr->row_ptr[1] = 2U;
@@ -33,7 +42,7 @@ static void build_reference_csr(csr_matrix_t *csr)
 static void build_reference_csc(csc_matrix_t *csc)
 {
     int status = csc_matrix_init(csc, 3U, 4U, 6U);
-    assert(status == 0);
+    CHECK_TRUE(status == 0, "csc_matrix_init failed");
 
     csc->col_ptr[0] = 0U;
     csc->col_ptr[1] = 2U;
@@ -59,7 +68,7 @@ static void build_reference_csc(csc_matrix_t *csc)
 static void assert_equal_vector(const double *lhs, const double *rhs, size_t n)
 {
     for (size_t i = 0U; i < n; ++i) {
-        assert(lhs[i] == rhs[i]);
+        CHECK_TRUE(lhs[i] == rhs[i], "vector mismatch");
     }
 }
 
@@ -72,10 +81,10 @@ static void test_spmv(const csr_matrix_t *csr, const csc_matrix_t *csc)
     double y_csc_naive[3] = {0.0, 0.0, 0.0};
     double y_csc_simd[3] = {0.0, 0.0, 0.0};
 
-    assert(spmv_csr_naive(csr, x, y_csr_naive) == 0);
-    assert(spmv_csr_simd(csr, x, y_csr_simd) == 0);
-    assert(spmv_csc_naive(csc, x, y_csc_naive) == 0);
-    assert(spmv_csc_simd(csc, x, y_csc_simd) == 0);
+    CHECK_TRUE(spmv_csr_naive(csr, x, y_csr_naive) == 0, "spmv_csr_naive failed");
+    CHECK_TRUE(spmv_csr_simd(csr, x, y_csr_simd) == 0, "spmv_csr_simd failed");
+    CHECK_TRUE(spmv_csc_naive(csc, x, y_csc_naive) == 0, "spmv_csc_naive failed");
+    CHECK_TRUE(spmv_csc_simd(csc, x, y_csc_simd) == 0, "spmv_csc_simd failed");
 
     assert_equal_vector(y_csr_naive, expected, 3U);
     assert_equal_vector(y_csr_simd, expected, 3U);
@@ -110,10 +119,10 @@ static void test_spmm(const csr_matrix_t *csr, const csc_matrix_t *csc)
     memset(c_csc_naive, 0, sizeof(c_csc_naive));
     memset(c_csc_simd, 0, sizeof(c_csc_simd));
 
-    assert(spmm_csr_naive(csr, b, b_cols, c_csr_naive) == 0);
-    assert(spmm_csr_simd(csr, b, b_cols, c_csr_simd) == 0);
-    assert(spmm_csc_naive(csc, b, b_cols, c_csc_naive) == 0);
-    assert(spmm_csc_simd(csc, b, b_cols, c_csc_simd) == 0);
+    CHECK_TRUE(spmm_csr_naive(csr, b, b_cols, c_csr_naive) == 0, "spmm_csr_naive failed");
+    CHECK_TRUE(spmm_csr_simd(csr, b, b_cols, c_csr_simd) == 0, "spmm_csr_simd failed");
+    CHECK_TRUE(spmm_csc_naive(csc, b, b_cols, c_csc_naive) == 0, "spmm_csc_naive failed");
+    CHECK_TRUE(spmm_csc_simd(csc, b, b_cols, c_csc_simd) == 0, "spmm_csc_simd failed");
 
     assert_equal_vector(c_csr_naive, expected, 9U);
     assert_equal_vector(c_csr_simd, expected, 9U);
@@ -136,6 +145,11 @@ int main(void)
 
     csr_matrix_deinit(&csr);
     csc_matrix_deinit(&csc);
+
+    if (g_test_failed) {
+        fprintf(stderr, "Sparse kernel tests failed.\n");
+        return 1;
+    }
 
     printf("All sparse kernel tests passed.\n");
     return 0;

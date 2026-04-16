@@ -30,9 +30,11 @@ file(GLOB SIMD_SPARSE_CORE_SOURCES CONFIGURE_DEPENDS
 
 if(SIMD_SPARSE_CORE_SOURCES)
     add_library(simd_sparse_core STATIC ${SIMD_SPARSE_CORE_SOURCES})
+    set(SIMD_SPARSE_CORE_TARGET_SCOPE PRIVATE)
 else()
     # Keeps configuration/build functional during early scaffold commits.
     add_library(simd_sparse_core INTERFACE)
+    set(SIMD_SPARSE_CORE_TARGET_SCOPE INTERFACE)
 endif()
 
 add_library(simd_sparse_core::simd_sparse_core ALIAS simd_sparse_core)
@@ -45,7 +47,7 @@ target_include_directories(simd_sparse_core
 
 if(SIMD_SPARSE_CORE_ENABLE_WARNINGS)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(simd_sparse_core INTERFACE
+        target_compile_options(simd_sparse_core ${SIMD_SPARSE_CORE_TARGET_SCOPE}
             -Wall
             -Wextra
             -Wpedantic
@@ -54,12 +56,12 @@ if(SIMD_SPARSE_CORE_ENABLE_WARNINGS)
             -Wstrict-prototypes
         )
     elseif(MSVC)
-        target_compile_options(simd_sparse_core INTERFACE /W4)
+        target_compile_options(simd_sparse_core ${SIMD_SPARSE_CORE_TARGET_SCOPE} /W4)
     endif()
 endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(simd_sparse_core INTERFACE
+    target_compile_options(simd_sparse_core ${SIMD_SPARSE_CORE_TARGET_SCOPE}
         $<$<CONFIG:Release>:-O3>
         $<$<CONFIG:RelWithDebInfo>:-O3>
     )
@@ -67,14 +69,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     if(SIMD_SPARSE_CORE_ENABLE_NATIVE_ARCH)
         check_c_compiler_flag("-march=native" HAS_MARCH_NATIVE)
         if(HAS_MARCH_NATIVE)
-            target_compile_options(simd_sparse_core INTERFACE
+            target_compile_options(simd_sparse_core ${SIMD_SPARSE_CORE_TARGET_SCOPE}
                 $<$<CONFIG:Release>:-march=native>
                 $<$<CONFIG:RelWithDebInfo>:-march=native>
             )
         endif()
     endif()
 elseif(MSVC)
-    target_compile_options(simd_sparse_core INTERFACE
+    target_compile_options(simd_sparse_core ${SIMD_SPARSE_CORE_TARGET_SCOPE}
         $<$<CONFIG:Release>:/O2>
         $<$<CONFIG:RelWithDebInfo>:/O2>
     )
@@ -82,7 +84,7 @@ endif()
 
 # Math library for kernels that use math routines.
 if(UNIX)
-    target_link_libraries(simd_sparse_core INTERFACE m)
+    target_link_libraries(simd_sparse_core ${SIMD_SPARSE_CORE_TARGET_SCOPE} m)
 endif()
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"

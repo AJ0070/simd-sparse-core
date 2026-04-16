@@ -1,5 +1,6 @@
 #include "spmm.h"
 
+#include <stdint.h>
 #include <string.h>
 
 static int validate_spmm_dims(size_t outer_dim, size_t inner_dim, size_t cols)
