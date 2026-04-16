@@ -2,8 +2,8 @@ name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -42,14 +42,15 @@ jobs:
 
       - name: Create source archives
         run: |
-          TAG_NAME="${GITHUB_REF_NAME}"
-          git archive --format=tar.gz --prefix="simd-sparse-core-${TAG_NAME}/" -o "simd-sparse-core-${TAG_NAME}.tar.gz" "${GITHUB_SHA}"
-          sha256sum "simd-sparse-core-${TAG_NAME}.tar.gz" > "simd-sparse-core-${TAG_NAME}.sha256"
+          COMMIT_SHA="${GITHUB_SHA:0:7}"
+          git archive --format=tar.gz --prefix="simd-sparse-core-${COMMIT_SHA}/" -o "simd-sparse-core-${COMMIT_SHA}.tar.gz" "${GITHUB_SHA}"
+          sha256sum "simd-sparse-core-${COMMIT_SHA}.tar.gz" > "simd-sparse-core-${COMMIT_SHA}.sha256"
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: "auto-${{ github.run_id }}"
           generate_release_notes: true
           files: |
-            simd-sparse-core-${{ github.ref_name }}.tar.gz
-            simd-sparse-core-${{ github.ref_name }}.sha256
+            simd-sparse-core-${{ github.sha }}.tar.gz
+            simd-sparse-core-${{ github.sha }}.sha256
