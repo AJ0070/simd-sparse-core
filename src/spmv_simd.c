@@ -9,6 +9,9 @@
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
 #define SIMD_SPARSE_CORE_NEON 1
+#elif defined(__riscv_vector)
+#include <riscv_vector.h>
+#define SIMD_SPARSE_CORE_RVV 1
 #else
 #define SIMD_SPARSE_CORE_SCALAR_FALLBACK 1
 #endif
@@ -58,6 +61,36 @@ int spmv_csr_simd(const csr_matrix_t *matrix, const double *x, double *y)
             v_acc = vaddq_f64(v_acc, vmulq_f64(v_vals, v_x));
         }
         sum += vgetq_lane_f64(v_acc, 0) + vgetq_lane_f64(v_acc, 1);
+#elif defined(SIMD_SPARSE_CORE_RVV) && SIZE_MAX == UINT64_MAX
+        /*
+         * RVV path (RV64):
+         *  - Uses vsetvl to adapt vector width dynamically per chunk.
+         *  - Loads sparse values and column indices.
+         *  - Gathers x[col] via indexed load with byte offsets.
+         *  - Accumulates products in a vector register and reduces to scalar.
+         */
+        {
+            const size_t vlmax = vsetvlmax_e64m1();
+            vfloat64m1_t v_sum = vfmv_v_f_f64m1(0.0, vlmax);
+
+            while (idx < end) {
+                const size_t vl = vsetvl_e64m1(end - idx);
+                const vfloat64m1_t v_vals = vle64_v_f64m1(&matrix->values[idx], vl);
+                const vuint64m1_t v_cols =
+                    vle64_v_u64m1((const uint64_t *)&matrix->col_indices[idx], vl);
+                const vuint64m1_t v_byte_offsets = vsll_vx_u64m1(v_cols, 3U, vl);
+                const vfloat64m1_t v_x = vloxei64_v_f64m1(x, v_byte_offsets, vl);
+
+                v_sum = vfmacc_vv_f64m1(v_sum, v_vals, v_x, vl);
+                idx += vl;
+            }
+
+            {
+                const vfloat64m1_t v_zero = vfmv_v_f_f64m1(0.0, vlmax);
+                const vfloat64m1_t v_red = vfredusum_vs_f64m1_f64m1(v_sum, v_zero, vlmax);
+                sum += vfmv_f_s_f64m1_f64(v_red);
+            }
+        }
 #endif
 
         for (; idx < end; ++idx) {

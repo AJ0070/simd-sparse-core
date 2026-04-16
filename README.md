@@ -111,4 +111,5 @@ See [docs/API.md](docs/API.md).
 
 - AVX2 path is used when compiled with AVX2 support (`__AVX2__`).
 - ARM NEON path is used when compiled with NEON support (`__ARM_NEON` / `__ARM_NEON__`).
+- RISC-V RVV path is used when compiled with vector extension support (`__riscv_vector`).
 - Scalar fallback remains available for portability.
