@@ -1,7 +1,6 @@
 #include "spmm.h"
 
 #include <stdint.h>
-#include <string.h>
 
 #if defined(__AVX2__)
 #include <immintrin.h>
@@ -9,6 +8,14 @@
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
 #define SIMD_SPARSE_CORE_NEON 1
+#elif defined(__riscv_vector)
+#include <riscv_vector.h>
+#define SIMD_SPARSE_CORE_RVV 1
+#define RVV_SETVL_E64M1(n) __riscv_vsetvl_e64m1(n)
+#define RVV_VLE64_V_F64M1(base, vl) __riscv_vle64_v_f64m1((base), (vl))
+#define RVV_VFMUL_VF_F64M1(vec, scalar, vl) __riscv_vfmul_vf_f64m1((vec), (scalar), (vl))
+#define RVV_VFADD_VV_F64M1(lhs, rhs, vl) __riscv_vfadd_vv_f64m1((lhs), (rhs), (vl))
+#define RVV_VSE64_V_F64M1(base, vec, vl) __riscv_vse64_v_f64m1((base), (vec), (vl))
 #else
 #define SIMD_SPARSE_CORE_SCALAR_FALLBACK 1
 #endif
@@ -32,7 +39,9 @@ int spmm_csr_simd(const csr_matrix_t *matrix, const double *b, size_t b_cols, do
         return -1;
     }
 
-    memset(c, 0, matrix->rows * b_cols * sizeof(*c));
+    for (size_t idx = 0U; idx < matrix->rows * b_cols; ++idx) {
+        c[idx] = 0.0;
+    }
 
     for (size_t row = 0U; row < matrix->rows; ++row) {
         double *c_row = c + (row * b_cols);
@@ -68,6 +77,21 @@ int spmm_csr_simd(const csr_matrix_t *matrix, const double *b, size_t b_cols, do
                 v_c = vaddq_f64(v_c, vmulq_f64(v_value, v_b));
                 vst1q_f64(c_row + j, v_c);
             }
+#elif defined(SIMD_SPARSE_CORE_RVV)
+            /*
+             * RVV path updates an implementation-defined chunk each iteration.
+             * For each chunk:
+             *   c[row, j:j+vl] += value * b[col_idx, j:j+vl]
+             */
+            while (j < b_cols) {
+                const size_t vl = RVV_SETVL_E64M1(b_cols - j);
+                vfloat64m1_t v_c = RVV_VLE64_V_F64M1(c_row + j, vl);
+                const vfloat64m1_t v_b = RVV_VLE64_V_F64M1(b_row + j, vl);
+                const vfloat64m1_t v_mul = RVV_VFMUL_VF_F64M1(v_b, value, vl);
+                v_c = RVV_VFADD_VV_F64M1(v_c, v_mul, vl);
+                RVV_VSE64_V_F64M1(c_row + j, v_c, vl);
+                j += vl;
+            }
 #endif
 
             for (; j < b_cols; ++j) {
@@ -90,7 +114,9 @@ int spmm_csc_simd(const csc_matrix_t *matrix, const double *b, size_t b_cols, do
         return -1;
     }
 
-    memset(c, 0, matrix->rows * b_cols * sizeof(*c));
+    for (size_t idx = 0U; idx < matrix->rows * b_cols; ++idx) {
+        c[idx] = 0.0;
+    }
 
     for (size_t col = 0U; col < matrix->cols; ++col) {
         const double *b_row = b + (col * b_cols);
@@ -116,6 +142,16 @@ int spmm_csc_simd(const csc_matrix_t *matrix, const double *b, size_t b_cols, do
                 float64x2_t v_b = vld1q_f64(b_row + j);
                 v_c = vaddq_f64(v_c, vmulq_f64(v_value, v_b));
                 vst1q_f64(c_row + j, v_c);
+            }
+#elif defined(SIMD_SPARSE_CORE_RVV)
+            while (j < b_cols) {
+                const size_t vl = RVV_SETVL_E64M1(b_cols - j);
+                vfloat64m1_t v_c = RVV_VLE64_V_F64M1(c_row + j, vl);
+                const vfloat64m1_t v_b = RVV_VLE64_V_F64M1(b_row + j, vl);
+                const vfloat64m1_t v_mul = RVV_VFMUL_VF_F64M1(v_b, value, vl);
+                v_c = RVV_VFADD_VV_F64M1(v_c, v_mul, vl);
+                RVV_VSE64_V_F64M1(c_row + j, v_c, vl);
+                j += vl;
             }
 #endif
 

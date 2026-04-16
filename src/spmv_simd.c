@@ -1,7 +1,6 @@
 #include "spmv.h"
 
 #include <stdint.h>
-#include <string.h>
 
 #if defined(__AVX2__)
 #include <immintrin.h>
@@ -12,6 +11,16 @@
 #elif defined(__riscv_vector)
 #include <riscv_vector.h>
 #define SIMD_SPARSE_CORE_RVV 1
+#define RVV_SETVL_E64M1(n) __riscv_vsetvl_e64m1(n)
+#define RVV_SETVLMAX_E64M1() __riscv_vsetvlmax_e64m1()
+#define RVV_VFMV_V_F_F64M1(val, vl) __riscv_vfmv_v_f_f64m1((val), (vl))
+#define RVV_VLE64_V_F64M1(base, vl) __riscv_vle64_v_f64m1((base), (vl))
+#define RVV_VLE64_V_U64M1(base, vl) __riscv_vle64_v_u64m1((base), (vl))
+#define RVV_VSLL_VX_U64M1(v, sh, vl) __riscv_vsll_vx_u64m1((v), (sh), (vl))
+#define RVV_VLOXEI64_V_F64M1(base, offsets, vl) __riscv_vloxei64_v_f64m1((base), (offsets), (vl))
+#define RVV_VFMACC_VV_F64M1(acc, lhs, rhs, vl) __riscv_vfmacc_vv_f64m1((acc), (lhs), (rhs), (vl))
+#define RVV_VFREDUSUM_VS_F64M1_F64M1(vec, scalar, vl) __riscv_vfredusum_vs_f64m1_f64m1((vec), (scalar), (vl))
+#define RVV_VFMV_F_S_F64M1_F64(v) __riscv_vfmv_f_s_f64m1_f64((v))
 #else
 #define SIMD_SPARSE_CORE_SCALAR_FALLBACK 1
 #endif
@@ -70,25 +79,25 @@ int spmv_csr_simd(const csr_matrix_t *matrix, const double *x, double *y)
          *  - Accumulates products in a vector register and reduces to scalar.
          */
         {
-            const size_t vlmax = vsetvlmax_e64m1();
-            vfloat64m1_t v_sum = vfmv_v_f_f64m1(0.0, vlmax);
+            const size_t vlmax = RVV_SETVLMAX_E64M1();
+            vfloat64m1_t v_sum = RVV_VFMV_V_F_F64M1(0.0, vlmax);
 
             while (idx < end) {
-                const size_t vl = vsetvl_e64m1(end - idx);
-                const vfloat64m1_t v_vals = vle64_v_f64m1(&matrix->values[idx], vl);
+                const size_t vl = RVV_SETVL_E64M1(end - idx);
+                const vfloat64m1_t v_vals = RVV_VLE64_V_F64M1(&matrix->values[idx], vl);
                 const vuint64m1_t v_cols =
-                    vle64_v_u64m1((const uint64_t *)&matrix->col_indices[idx], vl);
-                const vuint64m1_t v_byte_offsets = vsll_vx_u64m1(v_cols, 3U, vl);
-                const vfloat64m1_t v_x = vloxei64_v_f64m1(x, v_byte_offsets, vl);
+                    RVV_VLE64_V_U64M1((const uint64_t *)&matrix->col_indices[idx], vl);
+                const vuint64m1_t v_byte_offsets = RVV_VSLL_VX_U64M1(v_cols, 3U, vl);
+                const vfloat64m1_t v_x = RVV_VLOXEI64_V_F64M1(x, v_byte_offsets, vl);
 
-                v_sum = vfmacc_vv_f64m1(v_sum, v_vals, v_x, vl);
+                v_sum = RVV_VFMACC_VV_F64M1(v_sum, v_vals, v_x, vl);
                 idx += vl;
             }
 
             {
-                const vfloat64m1_t v_zero = vfmv_v_f_f64m1(0.0, vlmax);
-                const vfloat64m1_t v_red = vfredusum_vs_f64m1_f64m1(v_sum, v_zero, vlmax);
-                sum += vfmv_f_s_f64m1_f64(v_red);
+                const vfloat64m1_t v_zero = RVV_VFMV_V_F_F64M1(0.0, vlmax);
+                const vfloat64m1_t v_red = RVV_VFREDUSUM_VS_F64M1_F64M1(v_sum, v_zero, vlmax);
+                sum += RVV_VFMV_F_S_F64M1_F64(v_red);
             }
         }
 #endif
@@ -110,7 +119,9 @@ int spmv_csc_simd(const csc_matrix_t *matrix, const double *x, double *y)
         return -1;
     }
 
-    memset(y, 0, matrix->rows * sizeof(*y));
+    for (size_t row = 0U; row < matrix->rows; ++row) {
+        y[row] = 0.0;
+    }
 
     /*
      * CSC SpMV requires scattered updates into y[row].
