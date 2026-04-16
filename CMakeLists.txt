@@ -8,6 +8,7 @@ project(simd_sparse_core
 
 include(CheckCCompilerFlag)
 include(GNUInstallDirs)
+include(CTest)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -97,4 +98,10 @@ install(EXPORT simd_sparse_core_targets
         NAMESPACE simd_sparse_core::
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/simd_sparse_core")
 
-enable_testing()
+if(BUILD_TESTING)
+    add_executable(simd_sparse_core_tests
+        tests/test_sparse_core.c
+    )
+    target_link_libraries(simd_sparse_core_tests PRIVATE simd_sparse_core::simd_sparse_core)
+    add_test(NAME simd_sparse_core_tests COMMAND simd_sparse_core_tests)
+endif()
