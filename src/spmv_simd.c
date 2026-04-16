@@ -1,0 +1,95 @@
+#include "spmv.h"
+
+#include <stdint.h>
+#include <string.h>
+
+#if defined(__AVX2__)
+#include <immintrin.h>
+#define SIMD_SPARSE_CORE_AVX2 1
+#elif defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#define SIMD_SPARSE_CORE_NEON 1
+#else
+#define SIMD_SPARSE_CORE_SCALAR_FALLBACK 1
+#endif
+
+int spmv_csr_simd(const csr_matrix_t *matrix, const double *x, double *y)
+{
+    if (matrix == NULL || x == NULL || y == NULL || matrix->row_ptr == NULL ||
+        (matrix->nnz > 0U && (matrix->values == NULL || matrix->col_indices == NULL))) {
+        return -1;
+    }
+
+    for (size_t row = 0U; row < matrix->rows; ++row) {
+        double sum = 0.0;
+        const size_t start = matrix->row_ptr[row];
+        const size_t end = matrix->row_ptr[row + 1U];
+        size_t idx = start;
+
+#if defined(SIMD_SPARSE_CORE_AVX2) && SIZE_MAX == UINT64_MAX
+        /*
+         * AVX2 path processes 4 nonzeros per iteration:
+         *  - values are loaded as a packed vector.
+         *  - x elements are fetched via 64-bit gather from sparse column indices.
+         *  - products are accumulated and horizontally reduced.
+         * Gather is latency-heavy, but still beneficial for rows with sufficient nnz.
+         */
+        for (; idx + 4U <= end; idx += 4U) {
+            __m256d v_vals = _mm256_loadu_pd(&matrix->values[idx]);
+            __m256i v_cols = _mm256_loadu_si256((const __m256i *)&matrix->col_indices[idx]);
+            __m256d v_x = _mm256_i64gather_pd(x, v_cols, 8);
+            __m256d v_prod = _mm256_mul_pd(v_vals, v_x);
+            double partial[4];
+            _mm256_storeu_pd(partial, v_prod);
+            sum += partial[0] + partial[1] + partial[2] + partial[3];
+        }
+#elif defined(SIMD_SPARSE_CORE_NEON)
+        /*
+         * NEON lacks native gather for arbitrary indices.
+         * We still vectorize arithmetic by packing two gathered x-values manually,
+         * then applying vector multiply-add for each pair.
+         */
+        float64x2_t v_acc = vdupq_n_f64(0.0);
+        for (; idx + 2U <= end; idx += 2U) {
+            float64x2_t v_vals = vld1q_f64(&matrix->values[idx]);
+            float64x2_t v_x = vdupq_n_f64(0.0);
+            v_x = vsetq_lane_f64(x[matrix->col_indices[idx]], v_x, 0);
+            v_x = vsetq_lane_f64(x[matrix->col_indices[idx + 1U]], v_x, 1);
+            v_acc = vaddq_f64(v_acc, vmulq_f64(v_vals, v_x));
+        }
+        sum += vgetq_lane_f64(v_acc, 0) + vgetq_lane_f64(v_acc, 1);
+#endif
+
+        for (; idx < end; ++idx) {
+            sum += matrix->values[idx] * x[matrix->col_indices[idx]];
+        }
+
+        y[row] = sum;
+    }
+
+    return 0;
+}
+
+int spmv_csc_simd(const csc_matrix_t *matrix, const double *x, double *y)
+{
+    if (matrix == NULL || x == NULL || y == NULL || matrix->col_ptr == NULL ||
+        (matrix->nnz > 0U && (matrix->values == NULL || matrix->row_indices == NULL))) {
+        return -1;
+    }
+
+    memset(y, 0, matrix->rows * sizeof(*y));
+
+    /*
+     * CSC SpMV requires scattered updates into y[row].
+     * Without a portable SIMD scatter primitive (AVX2 lacks scatter stores),
+     * this kernel uses scalar updates while keeping the SIMD API surface uniform.
+     */
+    for (size_t col = 0U; col < matrix->cols; ++col) {
+        const double x_col = x[col];
+        for (size_t idx = matrix->col_ptr[col]; idx < matrix->col_ptr[col + 1U]; ++idx) {
+            y[matrix->row_indices[idx]] += matrix->values[idx] * x_col;
+        }
+    }
+
+    return 0;
+}
