@@ -18,7 +18,7 @@
 #define RVV_VLE64_V_U64M1(base, vl) __riscv_vle64_v_u64m1((base), (vl))
 #define RVV_VSLL_VX_U64M1(v, sh, vl) __riscv_vsll_vx_u64m1((v), (sh), (vl))
 #define RVV_VLOXEI64_V_F64M1(base, offsets, vl) __riscv_vloxei64_v_f64m1((base), (offsets), (vl))
-#define RVV_VFMACC_VV_F64M1(acc, lhs, rhs, vl) __riscv_vfmacc_vv_f64m1((acc), (lhs), (rhs), (vl))
+#define RVV_VFMACC_VV_F64M1_TU(acc, lhs, rhs, vl) __riscv_vfmacc_vv_f64m1_tu((acc), (lhs), (rhs), (vl))
 #define RVV_VFREDUSUM_VS_F64M1_F64M1(vec, scalar, vl) __riscv_vfredusum_vs_f64m1_f64m1((vec), (scalar), (vl))
 #define RVV_VFMV_F_S_F64M1_F64(v) __riscv_vfmv_f_s_f64m1_f64((v))
 #else
@@ -78,9 +78,9 @@ int spmv_csr_simd(const csr_matrix_t *matrix, const double *x, double *y)
          *  - Gathers x[col] via indexed load with byte offsets.
          *  - Accumulates products in a vector register and reduces to scalar.
          */
-        {
-            const size_t vlmax = RVV_SETVLMAX_E64M1();
-            vfloat64m1_t v_sum = RVV_VFMV_V_F_F64M1(0.0, vlmax);
+        if (idx < end) {
+            const size_t vl_init = RVV_SETVL_E64M1(end - idx);
+            vfloat64m1_t v_sum = RVV_VFMV_V_F_F64M1(0.0, vl_init);
 
             while (idx < end) {
                 const size_t vl = RVV_SETVL_E64M1(end - idx);
@@ -90,13 +90,13 @@ int spmv_csr_simd(const csr_matrix_t *matrix, const double *x, double *y)
                 const vuint64m1_t v_byte_offsets = RVV_VSLL_VX_U64M1(v_cols, 3U, vl);
                 const vfloat64m1_t v_x = RVV_VLOXEI64_V_F64M1(x, v_byte_offsets, vl);
 
-                v_sum = RVV_VFMACC_VV_F64M1(v_sum, v_vals, v_x, vl);
+                v_sum = RVV_VFMACC_VV_F64M1_TU(v_sum, v_vals, v_x, vl);
                 idx += vl;
             }
 
             {
-                const vfloat64m1_t v_zero = RVV_VFMV_V_F_F64M1(0.0, vlmax);
-                const vfloat64m1_t v_red = RVV_VFREDUSUM_VS_F64M1_F64M1(v_sum, v_zero, vlmax);
+                const vfloat64m1_t v_zero = RVV_VFMV_V_F_F64M1(0.0, 1);
+                const vfloat64m1_t v_red = RVV_VFREDUSUM_VS_F64M1_F64M1(v_sum, v_zero, vl_init);
                 sum += RVV_VFMV_F_S_F64M1_F64(v_red);
             }
         }
